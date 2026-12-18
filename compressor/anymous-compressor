@@ -1,0 +1,620 @@
+#!/usr/bin/env python3
+"""Compressor Anymous — mini app de compressão mínima com chave no kernel."""
+
+import os
+import sys
+import threading
+
+_SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
+for _candidate in (_SCRIPT_DIR, "/usr/local/lib/anymous-compressor"):
+    if os.path.isdir(_candidate) and _candidate not in sys.path:
+        sys.path.insert(0, _candidate)
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Pango", "1.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+
+import anymous_compressor as core
+
+APP_ID = "com.anymous.Compressor"
+
+CSS = """
+window, window.background { background-color: #12151d; color: #f7f4ec; }
+headerbar { background: #1b1f29; color: #f7f4ec; border-bottom: 1px solid rgba(255,255,255,0.07); min-height: 48px; }
+headerbar .title { font-weight: 700; color: #f7f4ec; font-size: 15px; }
+headerbar .subtitle { color: #f6b25c; font-size: 11px; }
+.card { background-color: #1b1f29; border-radius: 14px; padding: 14px; border: 1px solid rgba(255,255,255,0.07); }
+.card-title { color: #f6b25c; font-weight: 700; font-size: 12px; letter-spacing: 0.6px; }
+.dim { color: #9aa3b2; font-size: 12px; }
+.value { color: #f7f4ec; font-size: 13px; }
+.mono { font-family: monospace; font-size: 12px; color: #f7f4ec; }
+button { background: #262c3a; color: #f7f4ec; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); padding: 7px 12px; box-shadow: none; }
+button:hover { background: #303747; }
+button:disabled { opacity: 0.45; }
+button.primary { background-color: #f6b25c; color: #1b1f29; font-weight: 700; border: none; }
+button.primary:hover { background-color: #f9c477; }
+button.small { padding: 4px 10px; font-size: 12px; }
+progressbar trough { background-color: #262c3a; border-radius: 6px; min-height: 9px; }
+progressbar progress { background-color: #f6b25c; border-radius: 6px; min-height: 9px; }
+.ok { color: #8fe394; font-weight: 600; }
+.err { color: #ff8a80; font-weight: 600; }
+.amber { color: #f6b25c; }
+"""
+
+
+def _label(text="", css=None, wrap=False, selectable=False, xalign=0.0):
+    lbl = Gtk.Label(label=text)
+    lbl.set_xalign(xalign)
+    if css:
+        lbl.add_css_class(css)
+    if wrap:
+        lbl.set_wrap(True)
+        lbl.set_max_width_chars(48)
+    if selectable:
+        lbl.set_selectable(True)
+    return lbl
+
+
+def _card(title, child):
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+    box.add_css_class("card")
+    if title:
+        box.append(_label(title, "card-title"))
+    box.append(child)
+    return box
+
+
+class CompressorWindow(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Compressor Anymous")
+        self.set_default_size(920, 680)
+        self.add_css_class("background")
+
+        self.paths: list[str] = []
+        self.mode_id = "min"
+        self.running = False
+        self.cancel_event = threading.Event()
+        self.result: core.CompressionResult | None = None
+        self.key: core.KernelKey | None = None
+        self._verify_generation = 0
+
+        self._build_header()
+        self._build_ui()
+        self._refresh_files()
+        self._reset_result(reset_status=True)
+
+    # ------------------------------------------------------------------ UI
+    def _build_header(self):
+        header = Gtk.HeaderBar()
+        header.set_show_title_buttons(True)
+        title_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        title_box.set_valign(Gtk.Align.CENTER)
+        t = _label("Compressor Anymous", None, xalign=0.5)
+        t.add_css_class("title")
+        s = _label("Compressão mínima · aceleração de hardware · chave no kernel", None, xalign=0.5)
+        s.add_css_class("subtitle")
+        title_box.append(t)
+        title_box.append(s)
+        header.set_title_widget(title_box)
+        self.set_titlebar(header)
+
+    def _build_ui(self):
+        outer = Gtk.ScrolledWindow()
+        outer.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        outer.set_vexpand(True)
+        outer.set_hexpand(True)
+
+        main = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        main.set_margin_top(14)
+        main.set_margin_bottom(14)
+        main.set_margin_start(14)
+        main.set_margin_end(14)
+        outer.set_child(main)
+        self.set_child(outer)
+
+        # ---------------- Coluna esquerda
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        left.set_hexpand(True)
+        main.append(left)
+
+        # Ficheiros
+        files_inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.files_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        files_inner.append(self.files_box)
+        choose_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.choose_files_btn = Gtk.Button(label="Escolher ficheiros…")
+        self.choose_files_btn.add_css_class("small")
+        self.choose_files_btn.connect("clicked", self._choose_files)
+        self.choose_folder_btn = Gtk.Button(label="Escolher pasta…")
+        self.choose_folder_btn.add_css_class("small")
+        self.choose_folder_btn.connect("clicked", self._choose_folder)
+        choose_row.append(self.choose_files_btn)
+        choose_row.append(self.choose_folder_btn)
+        files_inner.append(choose_row)
+        left.append(_card("FICHEIROS", files_inner))
+
+        # Modos
+        modes_inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        self.mode_buttons = {}
+        group = None
+        for mode_id, mode in core.MODES.items():
+            radio = Gtk.CheckButton(label=mode["label"])
+            radio.set_active(mode_id == "min")
+            if group is not None:
+                radio.set_group(group)
+            else:
+                group = radio
+            radio.connect("toggled", self._on_mode_toggled, mode_id)
+            self.mode_buttons[mode_id] = radio
+            modes_inner.append(radio)
+        left.append(_card("MODO DE COMPRESSÃO", modes_inner))
+
+        # Hardware
+        hw = core.detect_hardware()
+        hw_inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        for i, line in enumerate(hw.lines):
+            lbl = _label(("● " if i == 0 else "• ") + line, "value" if i == 0 else "dim", wrap=True)
+            hw_inner.append(lbl)
+        left.append(_card("ACELERAÇÃO DE HARDWARE", hw_inner))
+
+        # ---------------- Coluna direita
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        right.set_size_request(360, -1)
+        main.append(right)
+
+        # Progresso
+        prog_inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        self.progress = Gtk.ProgressBar()
+        self.progress.set_fraction(0.0)
+        self.progress.set_hexpand(True)
+        prog_inner.append(self.progress)
+        self.status_label = _label("Pronto para comprimir.", "value", wrap=True)
+        prog_inner.append(self.status_label)
+        self.detail_label = _label("", "dim", wrap=True)
+        prog_inner.append(self.detail_label)
+        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.close_btn = Gtk.Button(label="Fechar")
+        self.close_btn.connect("clicked", lambda *_: self.close())
+        self.primary_btn = Gtk.Button(label="Comprimir")
+        self.primary_btn.add_css_class("primary")
+        self.primary_btn.set_hexpand(True)
+        self.primary_btn.connect("clicked", self._on_primary)
+        btn_row.append(self.close_btn)
+        btn_row.append(self.primary_btn)
+        prog_inner.append(btn_row)
+        right.append(_card("PROGRESSO", prog_inner))
+
+        # Resultado
+        self.result_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.result_card.add_css_class("card")
+        self.result_card.append(_label("RESULTADO", "card-title"))
+
+        self.res_file = _label("", "value", wrap=True, selectable=True)
+        self.res_size = _label("", "value", wrap=True)
+        self.res_engine = _label("", "dim", wrap=True)
+        self.res_hash = _label("", "mono", wrap=True, selectable=True)
+        self.res_hash.set_wrap_mode(Pango.WrapMode.CHAR)
+        self.res_hash.set_max_width_chars(40)
+        self.res_key = _label("", "value", wrap=True, selectable=True)
+
+        for key_text, widget in (
+            ("Arquivo", self.res_file),
+            ("Tamanho", self.res_size),
+            ("Motor", self.res_engine),
+            ("Hash único (SHA-256)", self.res_hash),
+            ("Chave no kernel", self.res_key),
+        ):
+            caption = _label(key_text.upper(), "dim")
+            self.result_card.append(caption)
+            self.result_card.append(widget)
+
+        self.result_status = _label("", None, wrap=True, selectable=True)
+        self.result_card.append(self.result_status)
+
+        res_btns1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.copy_hash_btn = Gtk.Button(label="Copiar hash")
+        self.copy_hash_btn.add_css_class("small")
+        self.copy_hash_btn.connect("clicked", self._on_copy_hash)
+        self.open_folder_btn = Gtk.Button(label="Abrir pasta")
+        self.open_folder_btn.add_css_class("small")
+        self.open_folder_btn.connect("clicked", self._on_open_folder)
+        res_btns1.append(self.copy_hash_btn)
+        res_btns1.append(self.open_folder_btn)
+        self.result_card.append(res_btns1)
+
+        res_btns2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.verify_btn = Gtk.Button(label="Verificar chave")
+        self.verify_btn.add_css_class("small")
+        self.verify_btn.connect("clicked", self._on_verify_key)
+        self.remove_key_btn = Gtk.Button(label="Remover chave")
+        self.remove_key_btn.add_css_class("small")
+        self.remove_key_btn.connect("clicked", self._on_remove_key)
+        res_btns2.append(self.verify_btn)
+        res_btns2.append(self.remove_key_btn)
+        self.result_card.append(res_btns2)
+        right.append(self.result_card)
+
+        self.placeholder = _card(
+            "RESULTADO",
+            _label(
+                "Depois de comprimir, aqui aparecem o tamanho final, o hash único "
+                "SHA-256 e a chave registada no keyring do kernel.",
+                "dim", wrap=True,
+            ),
+        )
+        right.append(self.placeholder)
+
+    # ----------------------------------------------------------- ficheiros
+    def set_paths(self, paths):
+        if self.running:
+            return
+        seen = set()
+        clean = []
+        for p in paths:
+            if not p:
+                continue
+            ap = os.path.abspath(p)
+            if ap not in seen:
+                seen.add(ap)
+                clean.append(ap)
+        self.paths = clean
+        self._refresh_files()
+        self._reset_result(reset_status=True)
+
+    def _refresh_files(self):
+        while (child := self.files_box.get_first_child()) is not None:
+            self.files_box.remove(child)
+        if not self.paths:
+            self.files_box.append(_label("Nenhum ficheiro selecionado.", "dim", wrap=True))
+        else:
+            for i, path in enumerate(self.paths[:4]):
+                row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                icon_name = "folder" if os.path.isdir(path) else "text-x-generic"
+                icon = Gtk.Image.new_from_icon_name(icon_name)
+                row.append(icon)
+                name = os.path.basename(path) or path
+                lbl = _label(name, "value")
+                lbl.set_hexpand(True)
+                lbl.set_ellipsize(3)  # Pango.EllipsizeMode.END
+                lbl.set_tooltip_text(path)
+                row.append(lbl)
+                try:
+                    if os.path.isdir(path):
+                        size_txt = "pasta"
+                    else:
+                        size_txt = core.human_size(os.path.getsize(path))
+                except OSError:
+                    size_txt = "?"
+                row.append(_label(size_txt, "dim"))
+                self.files_box.append(row)
+            if len(self.paths) > 4:
+                self.files_box.append(
+                    _label(f"… e mais {len(self.paths) - 4} ficheiro(s)", "dim")
+                )
+        self._update_buttons()
+
+    def _choose_files(self, *_):
+        dialog = Gtk.FileDialog()
+        dialog.set_title("Escolher ficheiros para comprimir")
+        dialog.set_modal(True)
+        dialog.open_multiple(self, None, self._on_files_chosen)
+
+    def _on_files_chosen(self, dialog, result):
+        try:
+            model = dialog.open_multiple_finish(result)
+        except GLib.Error:
+            return
+        if model is None:
+            return
+        paths = []
+        for i in range(model.get_n_items()):
+            item = model.get_item(i)
+            if item is not None:
+                p = item.get_path()
+                if p:
+                    paths.append(p)
+        if paths:
+            self.set_paths(paths)
+
+    def _choose_folder(self, *_):
+        dialog = Gtk.FileDialog()
+        dialog.set_title("Escolher pasta para comprimir")
+        dialog.set_modal(True)
+        dialog.select_folder(self, None, self._on_folder_chosen)
+
+    def _on_folder_chosen(self, dialog, result):
+        try:
+            folder = dialog.select_folder_finish(result)
+        except GLib.Error:
+            return
+        if folder is not None and folder.get_path():
+            self.set_paths([folder.get_path()])
+
+    def _on_mode_toggled(self, radio, mode_id):
+        if radio.get_active():
+            self.mode_id = mode_id
+            if not self.running:
+                self._reset_result(reset_status=False)
+
+    # ------------------------------------------------------------- estado
+    def _update_buttons(self):
+        if self.running:
+            self.close_btn.set_sensitive(False)
+            self.choose_files_btn.set_sensitive(False)
+            self.choose_folder_btn.set_sensitive(False)
+            for b in self.mode_buttons.values():
+                b.set_sensitive(False)
+            self.primary_btn.set_sensitive(True)
+            self.primary_btn.set_label("Cancelar")
+            return
+        self.close_btn.set_sensitive(True)
+        self.choose_files_btn.set_sensitive(True)
+        self.choose_folder_btn.set_sensitive(True)
+        for b in self.mode_buttons.values():
+            b.set_sensitive(True)
+        self.primary_btn.set_sensitive(bool(self.paths))
+        self.primary_btn.set_label("Comprimir de novo" if self.result else "Comprimir")
+
+    def _reset_result(self, reset_status=False):
+        self.result = None
+        self.key = None
+        self._verify_generation += 1
+        self.result_card.set_visible(False)
+        self.placeholder.set_visible(True)
+        self.result_status.set_label("")
+        self.result_status.remove_css_class("ok")
+        self.result_status.remove_css_class("err")
+        if reset_status:
+            self.status_label.remove_css_class("ok")
+            self.status_label.remove_css_class("err")
+            self.status_label.set_label("Pronto para comprimir." if self.paths else "Escolha um ficheiro ou pasta.")
+            self.detail_label.set_label("")
+            self.progress.set_fraction(0.0)
+        self._update_buttons()
+
+    # ------------------------------------------------------------- acoes
+    def _on_primary(self, *_):
+        if self.running:
+            self.cancel_event.set()
+            self.status_label.set_label("A cancelar…")
+            self.primary_btn.set_sensitive(False)
+            return
+        if not self.paths:
+            return
+        self._start_compression()
+
+    def _start_compression(self):
+        self._reset_result()
+        self.running = True
+        self.cancel_event = threading.Event()
+        self.progress.set_fraction(0.0)
+        self.status_label.set_label("A preparar a compressão…")
+        self.detail_label.set_label("")
+        self._update_buttons()
+        self.primary_btn.set_sensitive(True)
+        self.primary_btn.set_label("Cancelar")
+
+        paths = list(self.paths)
+        mode_id = self.mode_id
+        cancel = self.cancel_event
+
+        def progress_cb(frac, text):
+            GLib.idle_add(self._on_progress, frac, text)
+
+        def worker():
+            try:
+                result = core.compress(paths, mode_id, progress_cb=progress_cb, cancel_event=cancel)
+                key = None
+                key_error = None
+                try:
+                    key = core.kernel_key_add(result.sha256, os.path.basename(result.output_path))
+                except Exception as e:  # noqa: BLE001
+                    key_error = str(e)
+                GLib.idle_add(self._on_done, result, key, key_error)
+            except core.CompressionCancelled:
+                GLib.idle_add(self._on_cancelled)
+            except Exception as e:  # noqa: BLE001
+                GLib.idle_add(self._on_error, str(e))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_progress(self, frac, text):
+        if not self.running:
+            return False
+        self.progress.set_fraction(max(0.0, min(1.0, frac)))
+        self.status_label.set_label("A comprimir…")
+        self.detail_label.set_label(text)
+        return False
+
+    def _on_done(self, result, key, key_error):
+        self.running = False
+        self.progress.set_fraction(1.0)
+        self.status_label.remove_css_class("err")
+        self.status_label.set_label("Compressão concluída.")
+        self.detail_label.set_label(f"{core.human_size(result.original_size)} → {core.human_size(result.output_size)}")
+        self.result = result
+        self.key = key
+        self._show_result(result, key, key_error)
+        self._update_buttons()
+        return False
+
+    def _on_cancelled(self):
+        self.running = False
+        self.progress.set_fraction(0.0)
+        self.status_label.set_label("Compressão cancelada.")
+        self.detail_label.set_label("Nenhum arquivo foi criado.")
+        self._update_buttons()
+        return False
+
+    def _on_error(self, message):
+        self.running = False
+        self.progress.set_fraction(0.0)
+        self.status_label.set_label("Erro na compressão.")
+        self.status_label.remove_css_class("ok")
+        self.status_label.add_css_class("err")
+        self.detail_label.set_label(message)
+        self._update_buttons()
+        return False
+
+    def _show_result(self, result, key, key_error):
+        self.placeholder.set_visible(False)
+        self.result_card.set_visible(True)
+        self.res_file.set_label(os.path.basename(result.output_path))
+        self.res_file.set_tooltip_text(result.output_path)
+
+        pct = result.saved_fraction * 100.0
+        if pct >= 0:
+            size_txt = (
+                f"{core.human_size(result.original_size)} → {core.human_size(result.output_size)} "
+                f"({pct:.1f}% menor)".replace(".", ",")
+            )
+        else:
+            size_txt = (
+                f"{core.human_size(result.original_size)} → {core.human_size(result.output_size)} "
+                f"({abs(pct):.1f}% maior)".replace(".", ",")
+            )
+        self.res_size.set_label(size_txt)
+        self.res_engine.set_label(
+            f"{result.engine_label} · {result.elapsed:.1f} s".replace(".", ",")
+        )
+        self.res_hash.set_label(result.sha256)
+        if key is not None:
+            self.res_key.set_label(f"serial {key.serial} · {key.keyring}")
+            self.res_key.remove_css_class("err")
+            self.verify_btn.set_sensitive(True)
+            self.remove_key_btn.set_sensitive(True)
+        else:
+            self.res_key.set_label(f"Falhou o registo no kernel: {key_error}")
+            self.res_key.add_css_class("err")
+            self.verify_btn.set_sensitive(False)
+            self.remove_key_btn.set_sensitive(False)
+        self.result_status.set_label(
+            "Chave única criada a partir do hash SHA-256 do arquivo e registada no kernel."
+            if key is not None else ""
+        )
+        self.result_status.remove_css_class("ok")
+        self.result_status.remove_css_class("err")
+
+    def _set_result_status(self, text, css):
+        self.result_status.set_label(text)
+        self.result_status.remove_css_class("ok")
+        self.result_status.remove_css_class("err")
+        if css:
+            self.result_status.add_css_class(css)
+
+    def _on_copy_hash(self, *_):
+        if self.result is None:
+            return
+        clipboard = self.get_clipboard()
+        clipboard.set(self.result.sha256)
+        self._set_result_status("Hash único copiado para a área de transferência.", "ok")
+
+    def _on_open_folder(self, *_):
+        if self.result is None:
+            return
+        uri = GLib.filename_to_uri(os.path.dirname(self.result.output_path), None)
+        try:
+            Gio.AppInfo.launch_default_for_uri(uri, None)
+        except Exception as e:  # noqa: BLE001
+            self._set_result_status(f"Não foi possível abrir a pasta: {e}", "err")
+
+    def _on_verify_key(self, *_):
+        if self.result is None or self.key is None:
+            return
+        serial = self.key.serial
+        sha = self.result.sha256
+        path = self.result.output_path
+        self.verify_btn.set_sensitive(False)
+        self._set_result_status("A verificar a chave no kernel e a integridade do arquivo…", None)
+
+        def worker():
+            ok, msg = core.kernel_key_verify(serial, sha)
+            if ok:
+                try:
+                    current = core.sha256_file(path)
+                except OSError as e:
+                    ok, msg = False, f"Não foi possível ler o arquivo: {e}"
+                else:
+                    if current != sha:
+                        ok, msg = False, "O arquivo mudou desde a compressão (hash diferente)."
+                    else:
+                        msg = "Chave válida no kernel e hash confere com o arquivo."
+            GLib.idle_add(self._verify_done, ok, msg)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _verify_done(self, ok, msg):
+        self.verify_btn.set_sensitive(self.key is not None)
+        self._set_result_status(("✓ " if ok else "✗ ") + msg, "ok" if ok else "err")
+        return False
+
+    def _on_remove_key(self, *_):
+        if self.key is None:
+            return
+        ok, msg = core.kernel_key_remove(self.key.serial)
+        if ok:
+            self._set_result_status("✓ " + msg, "ok")
+            self.verify_btn.set_sensitive(False)
+            self.remove_key_btn.set_sensitive(False)
+        else:
+            self._set_result_status("✗ " + msg, "err")
+
+
+class CompressorApp(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        self.window = None
+
+    def _ensure_window(self):
+        if self.window is None:
+            self.window = CompressorWindow(self)
+        return self.window
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            try:
+                settings.set_property("gtk-decoration-layout", ":minimize,maximize,close")
+            except Exception:
+                pass
+        provider = Gtk.CssProvider()
+        try:
+            provider.load_from_data(CSS.encode("utf-8"))
+        except Exception:
+            try:
+                provider.load_from_string(CSS)
+            except Exception:
+                pass
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        GLib.set_application_name("Compressor Anymous")
+        GLib.set_prgname("anymous-compressor")
+
+    def do_activate(self):
+        win = self._ensure_window()
+        win.present()
+
+    def do_open(self, files, n_files, hint):
+        win = self._ensure_window()
+        paths = []
+        for f in files:
+            p = f.get_path()
+            if p:
+                paths.append(p)
+        if paths:
+            win.set_paths(paths)
+        win.present()
+
+
+def main():
+    app = CompressorApp()
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

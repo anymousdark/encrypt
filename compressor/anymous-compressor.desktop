@@ -1,0 +1,15 @@
+[Desktop Entry]
+Name=Compressor Anymous
+Name[pt_BR]=Compressor Anymous
+Name[pt]=Compressor Anymous
+Comment=Comprimir ficheiros ao tamanho mínimo com aceleração de hardware e chave única no kernel
+Comment[pt_BR]=Comprimir ficheiros ao tamanho mínimo com aceleração de hardware e chave única no kernel
+Comment[pt]=Comprimir ficheiros ao tamanho mínimo com aceleração de hardware e chave única no kernel
+Exec=/usr/local/bin/anymous-compressor %F
+Icon=anymous-compressor
+Terminal=false
+Type=Application
+DBusActivatable=false
+StartupNotify=true
+Categories=Utility;Archiver;
+MimeType=application/x-xz;application/zstd;application/x-zstd-compressed-tar;application/x-xz-compressed-tar;inode/directory;

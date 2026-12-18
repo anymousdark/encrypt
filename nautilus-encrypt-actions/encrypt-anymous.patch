@@ -80,8 +80,8 @@ diff -ruN '--exclude=debian' norig/nautilus-48.3/data/org.gnome.Nautilus.desktop
 +Exec=/usr/local/bin/encrypt --new-window
 diff -ruN '--exclude=debian' norig/nautilus-48.3/po/pt_BR.po ncur/nautilus-48.3/po/pt_BR.po
 --- norig/nautilus-48.3/po/pt_BR.po	2025-06-29 21:22:56.000000000 +0100
-+++ ncur/nautilus-48.3/po/pt_BR.po	2026-12-18 16:15:17.668948332 +0100
-@@ -6707,3 +6707,63 @@
++++ ncur/nautilus-48.3/po/pt_BR.po	2026-12-18 16:42:31.869073113 +0100
+@@ -6707,3 +6707,69 @@
  #~ msgid_plural "This will open %'d separate windows."
  #~ msgstr[0] "Isto abrirá %'d janela separada."
  #~ msgstr[1] "Isto abrirá %'d janelas separadas."
@@ -145,10 +145,16 @@ diff -ruN '--exclude=debian' norig/nautilus-48.3/po/pt_BR.po ncur/nautilus-48.3/
 +
 +msgid "Signature check"
 +msgstr "Verificação de assinatura"
++
++msgid "Compress to _minimum (Anymous)…"
++msgstr "Comprimir ao _mínimo (Anymous)…"
++
++msgid "The compressor could not be started."
++msgstr "Não foi possível iniciar o compressor."
 diff -ruN '--exclude=debian' norig/nautilus-48.3/po/pt.po ncur/nautilus-48.3/po/pt.po
 --- norig/nautilus-48.3/po/pt.po	2025-06-29 21:22:56.000000000 +0100
-+++ ncur/nautilus-48.3/po/pt.po	2026-12-18 16:15:17.672948396 +0100
-@@ -7391,3 +7391,63 @@
++++ ncur/nautilus-48.3/po/pt.po	2026-12-18 16:42:31.881073296 +0100
+@@ -7391,3 +7391,69 @@
  
  #~ msgid "The file represented by the row, if any"
  #~ msgstr "O ficheiro representado pela linha, se existir"
@@ -212,6 +218,12 @@ diff -ruN '--exclude=debian' norig/nautilus-48.3/po/pt.po ncur/nautilus-48.3/po/
 +
 +msgid "Signature check"
 +msgstr "Verificação de assinatura"
++
++msgid "Compress to _minimum (Anymous)…"
++msgstr "Comprimir para o _mínimo (Anymous)…"
++
++msgid "The compressor could not be started."
++msgstr "Não foi possível iniciar o compressor."
 diff -ruN '--exclude=debian' norig/nautilus-48.3/src/nautilus-application.c ncur/nautilus-48.3/src/nautilus-application.c
 --- norig/nautilus-48.3/src/nautilus-application.c	2025-06-29 21:22:56.000000000 +0100
 +++ ncur/nautilus-48.3/src/nautilus-application.c	2026-12-18 16:08:10.454174701 +0100
@@ -245,8 +257,49 @@ diff -ruN '--exclude=debian' norig/nautilus-48.3/src/nautilus-application.c ncur
  
 diff -ruN '--exclude=debian' norig/nautilus-48.3/src/nautilus-files-view.c ncur/nautilus-48.3/src/nautilus-files-view.c
 --- norig/nautilus-48.3/src/nautilus-files-view.c	2025-06-29 21:22:56.000000000 +0100
-+++ ncur/nautilus-48.3/src/nautilus-files-view.c	2026-12-18 16:20:11.061674008 +0100
-@@ -7164,6 +7164,462 @@
++++ ncur/nautilus-48.3/src/nautilus-files-view.c	2026-12-18 16:42:31.861072990 +0100
+@@ -6556,6 +6556,40 @@
+ }
+ 
+ static void
++action_compress_max (GSimpleAction *action,
++                     GVariant      *state,
++                     gpointer       user_data)
++{
++    NautilusFilesView *view = user_data;
++    g_autolist (NautilusFile) selection = nautilus_view_get_selection (NAUTILUS_VIEW (view));
++    g_autoptr (GPtrArray) argv = g_ptr_array_new_with_free_func (g_free);
++
++    g_ptr_array_add (argv, g_strdup ("anymous-compressor"));
++    for (GList *l = selection; l != NULL; l = l->next)
++    {
++        g_autoptr (GFile) location = nautilus_file_get_location (l->data);
++        g_autofree char *path = g_file_get_path (location);
++        if (path != NULL)
++        {
++            g_ptr_array_add (argv, g_strdup (path));
++        }
++    }
++    g_ptr_array_add (argv, NULL);
++
++    GError *error = NULL;
++    g_autoptr (GSubprocess) process = g_subprocess_newv ((const gchar * const *) argv->pdata,
++                                                         G_SUBPROCESS_FLAGS_NONE, &error);
++    if (process == NULL)
++    {
++        GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (view));
++        GtkWindow *window = (root != NULL && GTK_IS_WINDOW (root)) ? GTK_WINDOW (root) : NULL;
++        show_dialog (_("The compressor could not be started."), error ? error->message : NULL,
++                     window, GTK_MESSAGE_ERROR);
++        g_clear_error (&error);
++    }
++}
++
++static void
+ send_email_done (GObject      *source_object,
+                  GAsyncResult *res,
+                  gpointer      user_data)
+@@ -7164,6 +7198,462 @@
      }
  }
  
@@ -709,10 +762,11 @@ diff -ruN '--exclude=debian' norig/nautilus-48.3/src/nautilus-files-view.c ncur/
  const GActionEntry view_entries[] =
  {
      /* Toolbar menu */
-@@ -7224,6 +7680,11 @@
+@@ -7224,6 +7714,12 @@
      { .name = "extract-here", .activate = action_extract_here },
      { .name = "extract-to", .activate = action_extract_to },
      { .name = "compress", .activate = action_compress },
++    { .name = "compress-max", .activate = action_compress_max },
 +    { .name = "encrypt", .activate = action_encrypt },
 +    { .name = "decrypt", .activate = action_decrypt },
 +    { .name = "sign", .activate = action_sign },
@@ -721,10 +775,16 @@ diff -ruN '--exclude=debian' norig/nautilus-48.3/src/nautilus-files-view.c ncur/
      { .name = "send-email", .activate = action_send_email },
      { .name = "console", .activate = action_open_console },
      { .name = "current-directory-console", .activate = action_current_dir_open_console },
-@@ -7712,6 +8173,35 @@
+@@ -7712,6 +8208,41 @@
                                   can_create_files && can_copy_files);
  
      action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
++                                         "compress-max");
++    g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
++                                 mode == NAUTILUS_MODE_BROWSE &&
++                                 can_create_files && can_copy_files);
++
++    action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
 +                                         "encrypt");
 +    g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
 +                                 mode == NAUTILUS_MODE_BROWSE &&
@@ -801,11 +861,16 @@ diff -ruN '--exclude=debian' norig/nautilus-48.3/src/resources/style.css ncur/na
 +}
 diff -ruN '--exclude=debian' norig/nautilus-48.3/src/resources/ui/nautilus-files-view-context-menus.ui ncur/nautilus-48.3/src/resources/ui/nautilus-files-view-context-menus.ui
 --- norig/nautilus-48.3/src/resources/ui/nautilus-files-view-context-menus.ui	2025-06-29 21:22:56.000000000 +0100
-+++ ncur/nautilus-48.3/src/resources/ui/nautilus-files-view-context-menus.ui	2026-12-18 15:28:30.398347110 +0100
-@@ -213,6 +213,31 @@
++++ ncur/nautilus-48.3/src/resources/ui/nautilus-files-view-context-menus.ui	2026-12-18 16:42:31.857072928 +0100
+@@ -213,6 +213,36 @@
          <attribute name="hidden-when">action-disabled</attribute>
        </item>
        <item>
++        <attribute name="label" translatable="yes">Compress to _minimum (Anymous)…</attribute>
++        <attribute name="action">view.compress-max</attribute>
++        <attribute name="hidden-when">action-disabled</attribute>
++      </item>
++      <item>
 +        <attribute name="label" translatable="yes">Encr_ypt…</attribute>
 +        <attribute name="action">view.encrypt</attribute>
 +        <attribute name="hidden-when">action-disabled</attribute>
