@@ -1,6 +1,6 @@
-diff -ruN nautilus-orig/nautilus-48.3/data/icons/hicolor/scalable/apps/encrypt.svg nautilus-patched/data/icons/hicolor/scalable/apps/encrypt.svg
---- nautilus-orig/nautilus-48.3/data/icons/hicolor/scalable/apps/encrypt.svg	1970-01-01 01:00:00.000000000 +0100
-+++ nautilus-patched/data/icons/hicolor/scalable/apps/encrypt.svg	2026-12-18 10:36:55.824855074 +0100
+diff -ruN norig/nautilus-48.3/data/icons/hicolor/scalable/apps/encrypt.svg npatched/data/icons/hicolor/scalable/apps/encrypt.svg
+--- norig/nautilus-48.3/data/icons/hicolor/scalable/apps/encrypt.svg	1970-01-01 01:00:00.000000000 +0100
++++ npatched/data/icons/hicolor/scalable/apps/encrypt.svg	2026-12-18 15:38:53.779925172 +0100
 @@ -0,0 +1,18 @@
 +<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 +  <defs>
@@ -20,9 +20,9 @@ diff -ruN nautilus-orig/nautilus-48.3/data/icons/hicolor/scalable/apps/encrypt.s
 +  <circle cx="256" cy="300" r="30" fill="#0b0d12"/>
 +  <path d="M244 318h24v46h-24z" fill="#0b0d12"/>
 +</svg>
-diff -ruN nautilus-orig/nautilus-48.3/data/meson.build nautilus-patched/data/meson.build
---- nautilus-orig/nautilus-48.3/data/meson.build	2025-06-29 21:22:56.000000000 +0100
-+++ nautilus-patched/data/meson.build	2026-12-18 10:36:55.792854992 +0100
+diff -ruN norig/nautilus-48.3/data/meson.build npatched/data/meson.build
+--- norig/nautilus-48.3/data/meson.build	2025-06-29 21:22:56.000000000 +0100
++++ npatched/data/meson.build	2026-12-18 15:38:53.755924783 +0100
 @@ -5,6 +5,17 @@
    rename: '@0@.svg'.format(application_id)
  )
@@ -50,9 +50,9 @@ diff -ruN nautilus-orig/nautilus-48.3/data/meson.build nautilus-patched/data/mes
  
  desktop = i18n.merge_file(
    input: configure_file(
-diff -ruN nautilus-orig/nautilus-48.3/data/org.gnome.Nautilus.desktop.in.in nautilus-patched/data/org.gnome.Nautilus.desktop.in.in
---- nautilus-orig/nautilus-48.3/data/org.gnome.Nautilus.desktop.in.in	2025-06-29 21:22:56.000000000 +0100
-+++ nautilus-patched/data/org.gnome.Nautilus.desktop.in.in	2026-12-18 10:36:55.796855001 +0100
+diff -ruN norig/nautilus-48.3/data/org.gnome.Nautilus.desktop.in.in npatched/data/org.gnome.Nautilus.desktop.in.in
+--- norig/nautilus-48.3/data/org.gnome.Nautilus.desktop.in.in	2025-06-29 21:22:56.000000000 +0100
++++ npatched/data/org.gnome.Nautilus.desktop.in.in	2026-12-18 15:38:53.743924589 +0100
 @@ -1,9 +1,9 @@
  [Desktop Entry]
 -Name=Files
@@ -72,9 +72,9 @@ diff -ruN nautilus-orig/nautilus-48.3/data/org.gnome.Nautilus.desktop.in.in naut
  Name=New Window
 -Exec=nautilus --new-window
 +Exec=encrypt --new-window
-diff -ruN nautilus-orig/nautilus-48.3/src/nautilus-application.c nautilus-patched/src/nautilus-application.c
---- nautilus-orig/nautilus-48.3/src/nautilus-application.c	2025-06-29 21:22:56.000000000 +0100
-+++ nautilus-patched/src/nautilus-application.c	2026-12-18 10:36:55.804855023 +0100
+diff -ruN norig/nautilus-48.3/src/nautilus-application.c npatched/src/nautilus-application.c
+--- norig/nautilus-48.3/src/nautilus-application.c	2025-06-29 21:22:56.000000000 +0100
++++ npatched/src/nautilus-application.c	2026-12-18 15:38:53.715924135 +0100
 @@ -928,7 +928,7 @@
      if (g_variant_dict_contains (options, "version"))
      {
@@ -84,10 +84,10 @@ diff -ruN nautilus-orig/nautilus-48.3/src/nautilus-application.c nautilus-patche
          retval = EXIT_SUCCESS;
          goto out;
      }
-diff -ruN nautilus-orig/nautilus-48.3/src/nautilus-files-view.c nautilus-patched/src/nautilus-files-view.c
---- nautilus-orig/nautilus-48.3/src/nautilus-files-view.c	2025-06-29 21:22:56.000000000 +0100
-+++ nautilus-patched/src/nautilus-files-view.c	2026-12-18 10:36:55.808855033 +0100
-@@ -7164,6 +7164,262 @@
+diff -ruN norig/nautilus-48.3/src/nautilus-files-view.c npatched/src/nautilus-files-view.c
+--- norig/nautilus-48.3/src/nautilus-files-view.c	2025-06-29 21:22:56.000000000 +0100
++++ npatched/src/nautilus-files-view.c	2026-12-18 15:38:53.707924005 +0100
+@@ -7164,6 +7164,448 @@
      }
  }
  
@@ -119,6 +119,31 @@ diff -ruN nautilus-orig/nautilus-48.3/src/nautilus-files-view.c nautilus-patched
 +    const gchar *decrypt_argv[] = {"gpg", "--batch", "--yes", "--passphrase-fd", "0",
 +                                  "--decrypt", "-o", output_path, input_path, NULL};
 +    g_autoptr (GSubprocess) process = g_subprocess_newv (decrypt ? decrypt_argv : encrypt_argv,
++                                                         G_SUBPROCESS_FLAGS_STDIN_PIPE |
++                                                         G_SUBPROCESS_FLAGS_STDOUT_SILENCE,
++                                                         error);
++    if (process == NULL)
++    {
++        return FALSE;
++    }
++    g_autofree char *input = g_strdup_printf ("%s\n", passphrase);
++    if (!g_subprocess_communicate_utf8 (process, input, NULL, NULL, NULL, error))
++    {
++        return FALSE;
++    }
++    return g_subprocess_get_successful (process);
++}
++
++static gboolean
++run_gpg_sign (const char *input_path,
++              const char *output_path,
++              const char *passphrase,
++              GError    **error)
++{
++    const gchar *sign_argv[] = {"gpg", "--batch", "--yes", "--armor", "--detach-sign",
++                                "--pinentry-mode", "loopback", "--passphrase-fd", "0",
++                                "-o", output_path, input_path, NULL};
++    g_autoptr (GSubprocess) process = g_subprocess_newv (sign_argv,
 +                                                         G_SUBPROCESS_FLAGS_STDIN_PIPE |
 +                                                         G_SUBPROCESS_FLAGS_STDOUT_SILENCE,
 +                                                         error);
@@ -194,6 +219,7 @@ diff -ruN nautilus-orig/nautilus-48.3/src/nautilus-files-view.c nautilus-patched
 +    NautilusFilesView *view;
 +    GList *files;
 +    gboolean decrypt;
++    gboolean sign;
 +} EncryptDialogData;
 +
 +static void
@@ -265,15 +291,19 @@ diff -ruN nautilus-orig/nautilus-48.3/src/nautilus-files-view.c nautilus-patched
 +                }
 +                else
 +                {
-+                    g_autofree char *candidate = g_strdup_printf ("%s.gpg", source);
++                    g_autofree char *candidate = g_strdup_printf (data->sign ? "%s.asc" : "%s.gpg", source);
 +                    output = unique_path (candidate);
 +                }
 +
 +                GError *error = NULL;
-+                if (!run_gpg (source, output, passphrase, data->decrypt, &error))
++                const gboolean done = data->sign
++                    ? run_gpg_sign (source, output, passphrase, &error)
++                    : run_gpg (source, output, passphrase, data->decrypt, &error);
++                if (!done)
 +                {
-+                    show_dialog (data->decrypt ? _("The file could not be decrypted.")
-+                                               : _("The file could not be encrypted."),
++                    show_dialog (data->sign ? _("The file could not be signed.")
++                                            : (data->decrypt ? _("The file could not be decrypted.")
++                                                             : _("The file could not be encrypted.")),
 +                                 error ? error->message : NULL, window, GTK_MESSAGE_ERROR);
 +                    g_clear_error (&error);
 +                }
@@ -291,7 +321,8 @@ diff -ruN nautilus-orig/nautilus-48.3/src/nautilus-files-view.c nautilus-patched
 +
 +static void
 +encrypt_dialog_new (NautilusFilesView *view,
-+                    gboolean           decrypt)
++                    gboolean           decrypt,
++                    gboolean           sign)
 +{
 +    g_autolist (NautilusFile) selection = nautilus_view_get_selection (NAUTILUS_VIEW (view));
 +    if (selection == NULL)
@@ -302,12 +333,13 @@ diff -ruN nautilus-orig/nautilus-48.3/src/nautilus-files-view.c nautilus-patched
 +    GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (view));
 +    GtkWindow *parent = (root != NULL && GTK_IS_WINDOW (root)) ? GTK_WINDOW (root) : NULL;
 +
-+    GtkWidget *dialog = gtk_dialog_new_with_buttons (decrypt ? _("Decrypt") : _("Encrypt"), parent,
++    const char *title = sign ? _("Sign") : (decrypt ? _("Decrypt") : _("Encrypt"));
++    const char *accept = sign ? _("_Sign") : (decrypt ? _("_Decrypt") : _("_Encrypt"));
++    GtkWidget *dialog = gtk_dialog_new_with_buttons (title, parent,
 +                                                    GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT |
 +                                                    GTK_DIALOG_USE_HEADER_BAR,
 +                                                    _("_Cancel"), GTK_RESPONSE_CANCEL,
-+                                                    decrypt ? _("_Decrypt") : _("_Encrypt"),
-+                                                    GTK_RESPONSE_ACCEPT, NULL);
++                                                    accept, GTK_RESPONSE_ACCEPT, NULL);
 +    GtkWidget *entry = gtk_password_entry_new ();
 +    gtk_password_entry_set_show_peek_icon (GTK_PASSWORD_ENTRY (entry), TRUE);
 +    gtk_widget_set_hexpand (entry, TRUE);
@@ -321,6 +353,7 @@ diff -ruN nautilus-orig/nautilus-48.3/src/nautilus-files-view.c nautilus-patched
 +    EncryptDialogData *data = g_new0 (EncryptDialogData, 1);
 +    data->view = g_object_ref (view);
 +    data->decrypt = decrypt;
++    data->sign = sign;
 +    for (GList *l = selection; l != NULL; l = l->next)
 +    {
 +        data->files = g_list_prepend (data->files, nautilus_file_ref (l->data));
@@ -336,7 +369,7 @@ diff -ruN nautilus-orig/nautilus-48.3/src/nautilus-files-view.c nautilus-patched
 +                GVariant      *state,
 +                gpointer       user_data)
 +{
-+    encrypt_dialog_new (NAUTILUS_FILES_VIEW (user_data), FALSE);
++    encrypt_dialog_new (NAUTILUS_FILES_VIEW (user_data), FALSE, FALSE);
 +}
 +
 +static void
@@ -344,22 +377,178 @@ diff -ruN nautilus-orig/nautilus-48.3/src/nautilus-files-view.c nautilus-patched
 +                GVariant      *state,
 +                gpointer       user_data)
 +{
-+    encrypt_dialog_new (NAUTILUS_FILES_VIEW (user_data), TRUE);
++    encrypt_dialog_new (NAUTILUS_FILES_VIEW (user_data), TRUE, FALSE);
++}
++
++static gboolean
++has_secret_key (void)
++{
++    const gchar *argv[] = {"gpg", "--list-secret-keys", NULL};
++    gint status = 0;
++    gchar *output = NULL;
++    GError *error = NULL;
++    g_spawn_sync (NULL, (gchar **) argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
++                  &output, NULL, &status, &error);
++    const gboolean found = error == NULL && output != NULL && *output != '\0';
++    g_free (output);
++    g_clear_error (&error);
++    return found;
++}
++
++static void
++action_sign (GSimpleAction *action,
++             GVariant      *state,
++             gpointer       user_data)
++{
++    NautilusFilesView *view = user_data;
++    if (!has_secret_key ())
++    {
++        GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (view));
++        GtkWindow *window = (root != NULL && GTK_IS_WINDOW (root)) ? GTK_WINDOW (root) : NULL;
++        show_dialog (_("No GPG key to sign with."),
++                     _("Create a key first with “Create GPG key…”."), window, GTK_MESSAGE_WARNING);
++        return;
++    }
++    encrypt_dialog_new (view, FALSE, TRUE);
++}
++
++static void
++on_create_key_response (GtkDialog *dialog,
++                        int        response,
++                        gpointer   user_data)
++{
++    if (response == GTK_RESPONSE_ACCEPT)
++    {
++        GtkWidget *entry = g_object_get_data (G_OBJECT (dialog), "passphrase-entry");
++        const char *passphrase = gtk_editable_get_text (GTK_EDITABLE (entry));
++        g_autofree char *uid = g_strdup_printf ("%s <%s@%s>", g_get_real_name (),
++                                               g_get_user_name (), g_get_host_name ());
++        const gchar *argv[] = {"gpg", "--batch", "--pinentry-mode", "loopback",
++                               "--passphrase-fd", "0", "--quick-generate-key", uid,
++                               "rsa2048", "default", "0", NULL};
++        GError *error = NULL;
++        g_autoptr (GSubprocess) process = g_subprocess_newv (argv,
++                                                             G_SUBPROCESS_FLAGS_STDIN_PIPE |
++                                                             G_SUBPROCESS_FLAGS_STDOUT_SILENCE,
++                                                             &error);
++        if (process != NULL)
++        {
++            g_autofree char *input = g_strdup_printf ("%s\n", passphrase);
++            g_subprocess_communicate_utf8 (process, input, NULL, NULL, NULL, &error);
++        }
++        if (error != NULL || process == NULL || !g_subprocess_get_successful (process))
++        {
++            show_dialog (_("The key could not be created."), error ? error->message : NULL,
++                         GTK_WINDOW (dialog), GTK_MESSAGE_ERROR);
++        }
++        g_clear_error (&error);
++    }
++    gtk_window_destroy (GTK_WINDOW (dialog));
++}
++
++static void
++action_create_key (GSimpleAction *action,
++                   GVariant      *state,
++                   gpointer       user_data)
++{
++    NautilusFilesView *view = user_data;
++    GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (view));
++    GtkWindow *parent = (root != NULL && GTK_IS_WINDOW (root)) ? GTK_WINDOW (root) : NULL;
++
++    GtkWidget *dialog = gtk_dialog_new_with_buttons (_("Create GPG key"), parent,
++                                                    GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT |
++                                                    GTK_DIALOG_USE_HEADER_BAR,
++                                                    _("_Cancel"), GTK_RESPONSE_CANCEL,
++                                                    _("_Create"), GTK_RESPONSE_ACCEPT, NULL);
++    GtkWidget *entry = gtk_password_entry_new ();
++    gtk_password_entry_set_show_peek_icon (GTK_PASSWORD_ENTRY (entry), TRUE);
++    gtk_widget_set_hexpand (entry, TRUE);
++    gtk_widget_set_margin_start (entry, 12);
++    gtk_widget_set_margin_end (entry, 12);
++    gtk_widget_set_margin_top (entry, 12);
++    gtk_widget_set_margin_bottom (entry, 12);
++    gtk_box_append (GTK_BOX (gtk_dialog_get_content_area (GTK_DIALOG (dialog))), entry);
++
++    g_signal_connect (dialog, "response", G_CALLBACK (on_create_key_response), NULL);
++
++    g_object_set_data (G_OBJECT (dialog), "passphrase-entry", entry);
++    gtk_window_present (GTK_WINDOW (dialog));
++}
++
++static gboolean
++can_verify_all (GList *files)
++{
++    if (files == NULL)
++    {
++        return FALSE;
++    }
++    for (GList *l = files; l != NULL; l = l->next)
++    {
++        NautilusFile *file = l->data;
++        const char *name = nautilus_file_get_name (file);
++        if (!nautilus_file_has_local_path (file) || name == NULL ||
++            (!g_str_has_suffix (name, ".asc") && !g_str_has_suffix (name, ".sig")))
++        {
++            return FALSE;
++        }
++    }
++    return TRUE;
++}
++
++static void
++action_verify (GSimpleAction *action,
++               GVariant      *state,
++               gpointer       user_data)
++{
++    NautilusFilesView *view = user_data;
++    g_autolist (NautilusFile) selection = nautilus_view_get_selection (NAUTILUS_VIEW (view));
++    GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (view));
++    GtkWindow *window = (root != NULL && GTK_IS_WINDOW (root)) ? GTK_WINDOW (root) : NULL;
++    GString *report = g_string_new (NULL);
++
++    for (GList *l = selection; l != NULL; l = l->next)
++    {
++        g_autoptr (GFile) location = nautilus_file_get_location (l->data);
++        g_autofree char *path = g_file_get_path (location);
++        if (path == NULL)
++        {
++            continue;
++        }
++        const gchar *argv[] = {"gpg", "--verify", path, NULL};
++        gint status = 0;
++        gchar *output = NULL;
++        gchar *errors = NULL;
++        GError *error = NULL;
++        g_spawn_sync (NULL, (gchar **) argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
++                      &output, &errors, &status, &error);
++        const gboolean ok = error == NULL && g_spawn_check_wait_status (status, NULL);
++        g_string_append_printf (report, "%s %s\n%s\n", ok ? "✓" : "✗", path,
++                                (errors != NULL && *errors != '\0') ? errors : (output ? output : ""));
++        g_free (output);
++        g_free (errors);
++        g_clear_error (&error);
++    }
++
++    show_dialog (_("Signature check"), report->str, window, GTK_MESSAGE_INFO);
++    g_string_free (report, TRUE);
 +}
 +
  const GActionEntry view_entries[] =
  {
      /* Toolbar menu */
-@@ -7224,6 +7480,8 @@
+@@ -7224,6 +7666,11 @@
      { .name = "extract-here", .activate = action_extract_here },
      { .name = "extract-to", .activate = action_extract_to },
      { .name = "compress", .activate = action_compress },
 +    { .name = "encrypt", .activate = action_encrypt },
 +    { .name = "decrypt", .activate = action_decrypt },
++    { .name = "sign", .activate = action_sign },
++    { .name = "verify", .activate = action_verify },
++    { .name = "create-key", .activate = action_create_key },
      { .name = "send-email", .activate = action_send_email },
      { .name = "console", .activate = action_open_console },
      { .name = "current-directory-console", .activate = action_current_dir_open_console },
-@@ -7712,6 +7970,18 @@
+@@ -7712,6 +8159,35 @@
                                   can_create_files && can_copy_files);
  
      action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
@@ -375,13 +564,72 @@ diff -ruN nautilus-orig/nautilus-48.3/src/nautilus-files-view.c nautilus-patched
 +                                 can_decrypt_all (selection));
 +
 +    action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
++                                         "sign");
++    g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
++                                 mode == NAUTILUS_MODE_BROWSE &&
++                                 can_encrypt_all (selection));
++
++    action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
++                                         "verify");
++    g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
++                                 mode == NAUTILUS_MODE_BROWSE &&
++                                 can_verify_all (selection));
++
++    action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
++                                         "create-key");
++    g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
++                                 mode == NAUTILUS_MODE_BROWSE);
++
++    action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
                                           "open-item-location");
  
      g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
-diff -ruN nautilus-orig/nautilus-48.3/src/resources/ui/nautilus-files-view-context-menus.ui nautilus-patched/src/resources/ui/nautilus-files-view-context-menus.ui
---- nautilus-orig/nautilus-48.3/src/resources/ui/nautilus-files-view-context-menus.ui	2025-06-29 21:22:56.000000000 +0100
-+++ nautilus-patched/src/resources/ui/nautilus-files-view-context-menus.ui	2026-12-18 10:36:55.816855054 +0100
-@@ -213,6 +213,16 @@
+diff -ruN norig/nautilus-48.3/src/resources/style.css npatched/src/resources/style.css
+--- norig/nautilus-48.3/src/resources/style.css	2025-06-29 21:22:56.000000000 +0100
++++ npatched/src/resources/style.css	2026-12-18 15:38:53.735924459 +0100
+@@ -358,3 +358,38 @@
+ .toolbar.no-bottom-padding {
+   padding-bottom: 0px;
+ }
++
++/* ============================================================
++ * Encrypt (Anymous): skin por cima do estilo do Nautilus
++ * ============================================================ */
++
++.nautilus-grid-view gridview,
++.nautilus-list-view columnview,
++.nautilus-network-view listview {
++  --accent-bg-color: #f6b25c;
++  --accent-color: #1b1f29;
++}
++
++.nautilus-grid-view gridview > child {
++  border-radius: 14px;
++}
++.nautilus-grid-view #NautilusViewCell {
++  border-radius: 14px;
++}
++
++#NautilusPathBar {
++  border-radius: 12px;
++  background-color: color-mix(in srgb, #f6b25c 12%, transparent);
++}
++#NautilusPathButton {
++  border-radius: 9px;
++}
++
++.floating-bar {
++  border-radius: 14px;
++}
++
++.nautilus-list-view columnview > listview > row,
++.nautilus-network-view listview > row {
++  border-radius: 11px;
++}
+diff -ruN norig/nautilus-48.3/src/resources/ui/nautilus-files-view-context-menus.ui npatched/src/resources/ui/nautilus-files-view-context-menus.ui
+--- norig/nautilus-48.3/src/resources/ui/nautilus-files-view-context-menus.ui	2025-06-29 21:22:56.000000000 +0100
++++ npatched/src/resources/ui/nautilus-files-view-context-menus.ui	2026-12-18 15:38:53.727924330 +0100
+@@ -213,6 +213,31 @@
          <attribute name="hidden-when">action-disabled</attribute>
        </item>
        <item>
@@ -392,6 +640,21 @@ diff -ruN nautilus-orig/nautilus-48.3/src/resources/ui/nautilus-files-view-conte
 +      <item>
 +        <attribute name="label" translatable="yes">_Decrypt</attribute>
 +        <attribute name="action">view.decrypt</attribute>
++        <attribute name="hidden-when">action-disabled</attribute>
++      </item>
++      <item>
++        <attribute name="label" translatable="yes">Si_gn…</attribute>
++        <attribute name="action">view.sign</attribute>
++        <attribute name="hidden-when">action-disabled</attribute>
++      </item>
++      <item>
++        <attribute name="label" translatable="yes">_Verify signature</attribute>
++        <attribute name="action">view.verify</attribute>
++        <attribute name="hidden-when">action-disabled</attribute>
++      </item>
++      <item>
++        <attribute name="label" translatable="yes">Create GPG _key…</attribute>
++        <attribute name="action">view.create-key</attribute>
 +        <attribute name="hidden-when">action-disabled</attribute>
 +      </item>
 +      <item>
