@@ -5,6 +5,10 @@ import os
 import sys
 import threading
 
+# O portal FileChooser do Cutefish dispensa os diálogos de imediato; usar o
+# diálogo nativo do GTK (testado na sessão real). Tem de ser antes do import gi.
+os.environ.setdefault("GTK_USE_PORTAL", "0")
+
 _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 for _candidate in (_SCRIPT_DIR, "/usr/local/lib/anymous-compressor"):
     if os.path.isdir(_candidate) and _candidate not in sys.path:
@@ -79,6 +83,7 @@ class CompressorWindow(Gtk.ApplicationWindow):
         self.cancel_event = threading.Event()
         self.result: core.CompressionResult | None = None
         self.key: core.KernelKey | None = None
+        self._chooser = None
         self._verify_generation = 0
 
         self._build_header()
@@ -296,42 +301,52 @@ class CompressorWindow(Gtk.ApplicationWindow):
                 )
         self._update_buttons()
 
-    def _choose_files(self, *_):
-        dialog = Gtk.FileDialog()
-        dialog.set_title("Escolher ficheiros para comprimir")
-        dialog.set_modal(True)
-        dialog.open_multiple(self, None, self._on_files_chosen)
+    def _show_chooser(self, action, title, multiple):
+        if self._chooser is not None:
+            self._chooser.present()
+            return
+        dialog = Gtk.Dialog(
+            transient_for=self, modal=True, title=title, use_header_bar=True
+        )
+        dialog.add_button("_Cancelar", Gtk.ResponseType.CANCEL)
+        ok = dialog.add_button(
+            "_Abrir" if action == Gtk.FileChooserAction.OPEN else "_Escolher",
+            Gtk.ResponseType.OK,
+        )
+        ok.add_css_class("suggested-action")
+        chooser = Gtk.FileChooserWidget(action=action)
+        chooser.set_select_multiple(multiple)
+        chooser.set_hexpand(True)
+        chooser.set_vexpand(True)
+        dialog.get_content_area().append(chooser)
+        dialog.set_default_size(820, 600)
+        dialog.connect("response", self._on_chooser_response, chooser)
+        self._chooser = dialog
+        dialog.present()
 
-    def _on_files_chosen(self, dialog, result):
-        try:
-            model = dialog.open_multiple_finish(result)
-        except GLib.Error:
-            return
-        if model is None:
-            return
-        paths = []
-        for i in range(model.get_n_items()):
-            item = model.get_item(i)
-            if item is not None:
-                p = item.get_path()
-                if p:
-                    paths.append(p)
-        if paths:
-            self.set_paths(paths)
+    def _choose_files(self, *_):
+        self._show_chooser(Gtk.FileChooserAction.OPEN, "Escolher ficheiros para comprimir", True)
 
     def _choose_folder(self, *_):
-        dialog = Gtk.FileDialog()
-        dialog.set_title("Escolher pasta para comprimir")
-        dialog.set_modal(True)
-        dialog.select_folder(self, None, self._on_folder_chosen)
+        self._show_chooser(Gtk.FileChooserAction.SELECT_FOLDER, "Escolher pasta para comprimir", False)
 
-    def _on_folder_chosen(self, dialog, result):
-        try:
-            folder = dialog.select_folder_finish(result)
-        except GLib.Error:
-            return
-        if folder is not None and folder.get_path():
-            self.set_paths([folder.get_path()])
+    def _on_chooser_response(self, dialog, response, chooser):
+        self._chooser = None
+        if response == Gtk.ResponseType.OK:
+            paths = []
+            if chooser.get_action() == Gtk.FileChooserAction.SELECT_FOLDER:
+                chosen = chooser.get_file()
+                if chosen is not None and chosen.get_path():
+                    paths = [chosen.get_path()]
+            else:
+                model = chooser.get_files()
+                for i in range(model.get_n_items() if model is not None else 0):
+                    item = model.get_item(i)
+                    if item is not None and item.get_path():
+                        paths.append(item.get_path())
+            if paths:
+                self.set_paths(paths)
+        dialog.destroy()
 
     def _on_mode_toggled(self, radio, mode_id):
         if radio.get_active():
@@ -579,6 +594,9 @@ class CompressorApp(Gtk.Application):
         if settings is not None:
             try:
                 settings.set_property("gtk-decoration-layout", ":minimize,maximize,close")
+                settings.connect(
+                    "notify::gtk-decoration-layout", self._keep_buttons_right, settings
+                )
             except Exception:
                 pass
         provider = Gtk.CssProvider()
@@ -595,9 +613,22 @@ class CompressorApp(Gtk.Application):
         GLib.set_application_name("Compressor Anymous")
         GLib.set_prgname("anymous-compressor")
 
+    @staticmethod
+    def _keep_buttons_right(settings, *_):
+        try:
+            if settings.get_property("gtk-decoration-layout") != ":minimize,maximize,close":
+                settings.set_property("gtk-decoration-layout", ":minimize,maximize,close")
+        except Exception:
+            pass
+
     def do_activate(self):
         win = self._ensure_window()
         win.present()
+        GLib.timeout_add(400, self._reapply_layout)
+
+    def _reapply_layout(self):
+        self._keep_buttons_right(Gtk.Settings.get_default())
+        return False
 
     def do_open(self, files, n_files, hint):
         win = self._ensure_window()
