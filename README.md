@@ -1,75 +1,77 @@
-<div align="center">
-
 # Encrypt
 
-**Gestor de ficheiros do Anymous OS** — Nautilus 48.3 com encriptação GPG no
-menu de contexto.
+Gestor de ficheiros do Anymous OS com criptografia GPG, em **GTK3** com o
+tema **MacTahoe-Dark**. Abre como administrador (`pkexec`) para poder gerir
+qualquer ficheiro do sistema.
 
-[![Base](https://img.shields.io/badge/base-Nautilus%2048.3-1b1f29?style=flat-square)](#)
-[![GTK](https://img.shields.io/badge/GTK-4-4a5568?style=flat-square)](#)
-[![Anymous](https://img.shields.io/badge/Anymous-18.2-e28d33?style=flat-square)](https://github.com/anymousdark/anymous-os)
+![Captura](docs/screenshot.png)
 
-[![Baixar .deb](https://img.shields.io/badge/Baixar-.deb-f6b25c?style=for-the-badge&logo=debian&logoColor=white)](https://github.com/anymousdark/encrypt/releases/latest)
-[![Código](https://img.shields.io/badge/C%C3%B3digo-patch-2ea44f?style=for-the-badge&logo=git&logoColor=white)](encrypt-anymous.patch)
+## Funcionalidades
 
-</div>
+- Lista **agrupada por tipo**: Pastas, Documentos, Imagens, Áudio, Vídeo,
+  Código, Arquivos, Executáveis, Tipos de letra, Chaves e seguros, Outros.
+  Cada grupo tem cabeçalho e pode ser recolhido.
+- Navegação com histórico, breadcrumbs e edição do caminho (`Ctrl+L`).
+- Barra lateral com Início, Transferências, Documentos, Imagens, Música,
+  Vídeos, Ambiente de trabalho, Sistema e Lixeira.
+- Pesquisa, ficheiros ocultos (`Ctrl+H`) e colunas ordenáveis.
+- Ícones por tipo de ficheiro.
 
-O **Encrypt** é o Nautilus 48.3 do GNOME recompilado com duas funções extra:
+### Criptografia
 
-- **Encriptar…** no menu de contexto: encripta os ficheiros selecionados com
-  GPG simétrico (AES-256) para `<ficheiro>.gpg`. Pastas são primeiro
-  empacotadas em `.tar.gz` (o tar é apagado após a encriptação).
-- **Desencriptar**: restaura `.gpg` para o nome original (com sufixo se já
-  existir).
+| Ação | Descrição |
+|---|---|
+| Encriptar… | GPG simétrico (AES-256) para `.gpg`; pastas são empacotadas em `.tar.gz` |
+| Desencriptar | Restaura `.gpg` |
+| Encriptar para chave… | GPG assimétrico para um destinatário |
+| Assinar… | Assinatura destacada `.asc` |
+| Verificar assinatura | Mostra o resultado do `gpg --verify` |
+| Gerir chaves | Abre o Seahorse/KGpg, se instalado |
 
-Além disso, a app chama-se **Encrypt**, usa o ícone próprio (cadeado âmbar) e
-o binário `encrypt` (uma ligação para `nautilus`).
+### Outras operações
 
-## Instalar
+Comprimir (ZIP/TAR.GZ/TAR.XZ), extrair, copiar/cortar/colar, renomear,
+mover para o lixo, eliminar definitivamente (com confirmação), nova pasta,
+propriedades.
+
+## Atalhos
+
+| Atalho | Ação |
+|---|---|
+| `Ctrl+L` | Editar caminho |
+| `Ctrl+H` | Mostrar/ocultar ficheiros ocultos |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copiar / cortar / colar |
+| `Ctrl+A` | Selecionar tudo |
+| `Ctrl+Shift+N` | Nova pasta |
+| `F2` | Renomear |
+| `F5` | Atualizar |
+| `Delete` | Mover para o lixo |
+| `Shift+Delete` | Eliminar para sempre |
+| `Backspace` | Subir |
+| `Alt+←` / `Alt+→` | Voltar / avançar |
+
+## Build e instalação
+
+Requer `libgtk-3-dev`.
 
 ```bash
-wget https://github.com/anymousdark/encrypt/releases/latest/download/encrypt_48.3-anymous1_amd64.deb
-sudo apt install ./encrypt_48.3-anymous1_amd64.deb
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr/local
+cmake --build build -j1
+sudo cmake --install build
+sudo update-desktop-database /usr/local/share/applications
 ```
 
-O pacote instala em `/usr/local`, por isso **coexiste** com o Nautilus do
-sistema (`/usr/bin/nautilus`): `/usr/local/bin` e `/usr/local/share` têm
-precedência.
+Pacote Debian: `encrypt-ui_2.0.0_amd64.deb`.
 
-## Construir a partir do código
+## Privilégios
 
-```bash
-./build.sh
-```
+O binário verifica `geteuid()`: se não for root, relança-se via `pkexec`
+preservando as variáveis da sessão (Wayland, `HOME`, D-Bus). A política
+`org.anymous.files.policy` pede autenticação de administrador em cada
+execução.
 
-O script descarrega o código-fonte do Nautilus 48.3 do espelho Debian, aplica
-`encrypt-anymous.patch`, compila com meson/ninja e instala em `/usr/local`.
+## Limitações
 
-Dependências (Debian 13):
-
-```bash
-sudo apt install libadwaita-1-dev libcloudproviders-dev libfontconfig-dev \
-  libgexiv2-dev libglib2.0-dev libgnome-autoar-0-dev libgnome-desktop-4-dev \
-  libgstreamer-plugins-base1.0-dev libgtk-4-dev libpango1.0-dev \
-  libportal-gtk4-dev libselinux1-dev libtinysparql-dev \
-  libtracker-sparql-3.0-dev meson ninja-build shared-mime-info \
-  desktop-file-utils libgirepository1.0-dev gir1.2-gio-2.0-dev
-```
-
-## Estrutura
-
-```text
-.
-├── README.md
-├── build.sh                  # descarrega, aplica o patch, compila e instala
-└── encrypt-anymous.patch     # alterações sobre o Nautilus 48.3
-```
-
-## Notas
-
-- O Nautilus original continua intacto: para voltar a ele basta usar
-  `/usr/bin/nautilus` ou remover o pacote `encrypt`.
-- O `id` D-Bus continua `org.gnome.Nautilus` (compatibilidade com os portais e
-  com o `FileManager1`).
-- A encriptação corre com a identidade do utilizador; operações em pastas do
-  sistema pedem a senha de administrador pelo polkit, como o Nautilus normal.
+- Cópia/movimento são síncronos (a interface espera pelo fim da operação).
+- Pesquisa filtra a pasta atual; não é recursiva.
+- Sem vista em grelha, miniaturas ou separadores.

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/org/anymous/files">
+    <file>icons/archive.png</file>
+    <file>icons/audio.png</file>
+    <file>icons/book.png</file>
+    <file>icons/c.png</file>
+    <file>icons/cmake.png</file>
+    <file>icons/config.png</file>
+    <file>icons/cpp.png</file>
+    <file>icons/css.png</file>
+    <file>icons/dart.png</file>
+    <file>icons/deb.png</file>
+    <file>icons/desktop.png</file>
+    <file>icons/docker.png</file>
+    <file>icons/document.png</file>
+    <file>icons/exe.png</file>
+    <file>icons/file.png</file>
+    <file>icons/folder-open.png</file>
+    <file>icons/folder.png</file>
+    <file>icons/font.png</file>
+    <file>icons/go.png</file>
+    <file>icons/html.png</file>
+    <file>icons/image.png</file>
+    <file>icons/iso.png</file>
+    <file>icons/jar.png</file>
+    <file>icons/java.png</file>
+    <file>icons/javascript.png</file>
+    <file>icons/json.png</file>
+    <file>icons/key.png</file>
+    <file>icons/kotlin.png</file>
+    <file>icons/lock.png</file>
+    <file>icons/lua.png</file>
+    <file>icons/make.png</file>
+    <file>icons/markdown.png</file>
+    <file>icons/pdf.png</file>
+    <file>icons/php.png</file>
+    <file>icons/python.png</file>
+    <file>icons/react.png</file>
+    <file>icons/rpm.png</file>
+    <file>icons/ruby.png</file>
+    <file>icons/rust.png</file>
+    <file>icons/shell.png</file>
+    <file>icons/sql.png</file>
+    <file>icons/swift.png</file>
+    <file>icons/text.png</file>
+    <file>icons/toml.png</file>
+    <file>icons/torrent.png</file>
+    <file>icons/typescript.png</file>
+    <file>icons/video.png</file>
+    <file>icons/xml.png</file>
+    <file>icons/yaml.png</file>
+  </gresource>
+</gresources>

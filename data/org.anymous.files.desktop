@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Encrypt
+GenericName=Gestor de ficheiros com criptografia
+Comment=Gestor de ficheiros do Anymous com criptografia GPG
+Exec=encrypt-ui
+Icon=encrypt-ui
+Terminal=false
+Categories=System;FileManager;
+MimeType=inode/directory;
+Keywords=files;ficheiros;gestor;pastas;
+StartupNotify=true
+StartupWMClass=encrypt-ui
